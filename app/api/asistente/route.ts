@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { aiUserId, guardAiRequest } from '../../../src/ai/guard';
 import { aiClient, generateTextWithFallback, isTransientGeminiError } from '../../../src/ai/callGemini';
 import { ASISTENTE_DAILY_LIMIT, MAX_MESSAGE, buildAsistentePrompt, cleanHistory, clip } from '../../../src/ai/asistente';
-import { errMsg } from '../../../src/utils/errors';
+import { resolverLecciones } from '../../../src/ai/lecciones';
+import { errMsg }from '../../../src/utils/errors';
 import { guardarPregunta } from '../../../src/ai/asistentePreguntas';
 
 function corsHeaders(origin: string | null) {
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
       { model: 'gemini-3.6-flash', contents: [{ role: 'user', parts: [{ text: prompt }] }], config: { responseMimeType: 'application/json' } },
       { feature: 'asistente', userId: aiUserId(request) }
     );
-    let parsed: { respuesta?: unknown; deriva?: unknown } = {};
+    let parsed: { respuesta?: unknown; deriva?: unknown; lecciones?: unknown } = {};
     try {
       parsed = JSON.parse(text || '{}');
     } catch {
@@ -54,7 +55,8 @@ export async function POST(request: Request) {
     const deriva = parsed.deriva === true;
     // Sin nombre ni correo; si falla el guardado no se corta la respuesta
     await guardarPregunta({ pregunta: message, respuesta, deriva, pantalla: clip(body.pantalla, 60) });
-    return NextResponse.json({ respuesta, deriva, limite: ASISTENTE_DAILY_LIMIT }, { status: 200, headers });
+    const lecciones = resolverLecciones(parsed.lecciones);
+    return NextResponse.json({ respuesta, deriva, lecciones, limite: ASISTENTE_DAILY_LIMIT }, { status: 200, headers });
   } catch (err) {
     console.error('Error en el asistente de dudas:', err);
     if (isTransientGeminiError(errMsg(err) || '')) {
