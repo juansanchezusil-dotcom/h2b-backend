@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- el resultado de buildPanel cambia por vista; aquí solo se leen campos */
 import { describe, expect, it } from 'vitest';
 import { computeRadar, type RadarInput } from '../src/admin/radar';
-import { buildPanel, etapaOf, ingresoEstimado, initials, maskEmail, parseFilters, planOf, snapshotRow, type PanelData } from '../src/admin/panel';
+import { buildPanel, detalleIngresos, etapaOf, ingresoEstimado, initials, maskEmail, parseFilters, planOf, snapshotRow, type PanelData } from '../src/admin/panel';
 
 const DAY = 86_400_000;
 const now = Date.parse('2026-12-10T15:00:00Z');
@@ -190,5 +190,24 @@ describe('buildPanel', () => {
     expect(s.miembros_vigentes).toBe(4);
     expect(s.por_vencer).toBe(1);
     expect(s.day).toBe('2026-12-10');
+  });
+});
+
+describe('detalle de ingresos', () => {
+  const d = detalleIngresos(fixture().miembros, fixture().accesos, now);
+
+  it('resta la comisión de Skool Hobby a cada cobro', () => {
+    expect(d.miembros.find((m) => m.plan === 'mensual')).toMatchObject({ bruto: 37, neto: 33 });
+    expect(d.miembros.find((m) => m.plan === 'anual')).toMatchObject({ bruto: 259, neto: 232.8 });
+  });
+
+  it('cuenta los ingresos desde el lunes', () => {
+    // now es jueves 10-dic; solo tom (hace 2 días) entró esta semana
+    expect(d.semana).toMatchObject({ n: 1, mensuales: 1, anuales: 0, bruto: 37, neto: 33 });
+  });
+
+  it('proyecta los mensuales cada mes y el anual solo al renovar', () => {
+    expect(d.proximos.map((p) => p.mes)).toEqual(['enero 2027', 'febrero 2027', 'marzo 2027']);
+    expect(d.proximos.map((p) => p.bruto)).toEqual([111, 111, 111]);
   });
 });

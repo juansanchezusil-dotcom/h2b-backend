@@ -138,6 +138,63 @@ export function ingresoEstimado(miembros: Miembro[], now: number, excluirCorreos
   return { total, porPlan: { mensual: { n: por.mensual.n, usd: Math.round(por.mensual.usd * 100) / 100 }, anual: { n: por.anual.n, usd: Math.round(por.anual.usd * 100) / 100 } }, sinPlan, excluidos, cortesias };
 }
 
+// ---------- detalle de ingresos (cobros) ----------
+// Comisión del plan Hobby de Skool, en el que está la comunidad: 10% + $0.30 por cobro. Si se pasa a Pro, cambiar aquí.
+export const SKOOL = { plan: 'Hobby', pct: 0.1, fijo: 0.3 };
+const LIMA = 5 * 60 * 60 * 1000;
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const dos = (n: number) => Math.round(n * 100) / 100;
+export const netoSkool = (bruto: number) => dos(bruto * (1 - SKOOL.pct) - SKOOL.fijo);
+
+// Meses calendario desde año 0, en hora de Lima. Suma meses sin saltarse febrero (31 ene + 1 = 28 feb).
+const mesDe = (ms: number) => {
+  const d = new Date(ms - LIMA);
+  return d.getUTCFullYear() * 12 + d.getUTCMonth();
+};
+
+export function detalleIngresos(miembros: Miembro[], accesos: { email: string; created_at: string | null }[], now: number, excluirCorreos: Set<string> = new Set(), mostrar = false) {
+  const altas = new Map(accesos.map((a) => [a.email.trim().toLowerCase(), a.created_at ? new Date(a.created_at).getTime() : null]));
+  // La semana empieza el lunes a las 00:00 de Lima.
+  const hoy = new Date(now - LIMA);
+  const lunes = Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate() - ((hoy.getUTCDay() + 6) % 7)) + LIMA;
+
+  const pagan = miembros.flatMap((m) => {
+    const plan = planOf(m);
+    const email = m.email.trim().toLowerCase();
+    if (plan === 'sin_dato' || m.diasParaVencer === null || m.diasParaVencer < 0) return [];
+    if (m.origen === 'cortesia' || m.origen === 'prueba' || excluirCorreos.has(email)) return [];
+    const alta = altas.get(email) ?? null;
+    // El anual conserva el precio del día en que entró.
+    const bruto = plan === 'mensual' ? PRECIOS.mensual : alta !== null && dayKey(alta - LIMA) < PRECIOS.promoHasta ? PRECIOS.anualPromo : PRECIOS.anual;
+    return [{ ...who(m, mostrar), plan, alta, bruto, neto: netoSkool(bruto), cobro: m.venceEl ? new Date(m.venceEl).getTime() : null }];
+  });
+
+  const suma = (xs: { bruto: number; neto: number }[]) => ({ n: xs.length, bruto: dos(xs.reduce((s, x) => s + x.bruto, 0)), neto: dos(xs.reduce((s, x) => s + x.neto, 0)) });
+  const semana = pagan.filter((x) => x.alta !== null && x.alta >= lunes);
+
+  // Cobros esperados: cada mensual al vencer y luego cada mes; el anual solo al vencer y luego cada año.
+  const proximos = [1, 2, 3].map((k) => {
+    const mes = mesDe(now) + k;
+    const cobros = pagan.filter((x) => {
+      if (x.cobro === null) return false;
+      const dif = mes - mesDe(x.cobro);
+      return dif >= 0 && dif % (x.plan === 'mensual' ? 1 : 12) === 0;
+    });
+    return { mes: `${MESES[mes % 12]} ${Math.floor(mes / 12)}`, ...suma(cobros) };
+  });
+
+  const equivalente = pagan.map((x) => (x.plan === 'mensual' ? x : { bruto: x.bruto / 12, neto: x.neto / 12 }));
+  return {
+    comision: SKOOL,
+    mensual: suma(equivalente),
+    semana: { ...suma(semana), mensuales: semana.filter((x) => x.plan === 'mensual').length, anuales: semana.filter((x) => x.plan === 'anual').length },
+    proximos,
+    miembros: pagan
+      .sort((a, b) => (b.alta ?? 0) - (a.alta ?? 0))
+      .map(({ cobro, alta, ...x }) => ({ ...x, alta: alta ? new Date(alta).toISOString() : null, proximoCobro: cobro ? new Date(cobro).toISOString() : null, nuevo: alta !== null && alta >= lunes })),
+  };
+}
+
 // ---------- filtros ----------
 interface Ctx {
   data: PanelData;
@@ -391,6 +448,7 @@ export function buildPanel(data: PanelData, f: PanelFilters, vista: string, most
       kpis,
       salud: salud(ctx, Number(err24)),
       ingreso: ing,
+      cobros: detalleIngresos(ctx.miembros, data.accesos, data.now, admins, mostrar),
       acciones: insights.slice(0, 3),
       insights,
       embudo: embudo(ctx),

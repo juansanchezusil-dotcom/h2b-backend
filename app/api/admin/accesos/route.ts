@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { adminClient, requireAdmin } from '../../../../src/admin/auth';
 import { defaultAccessDays } from '../../../../src/admin/accessDays';
-import { sendBienvenida } from '../../../../src/email/bienvenida';
+import { consultarEntrega, sendBienvenida } from '../../../../src/email/bienvenida';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const normalize = (email: unknown) => String(email || '').trim().toLowerCase();
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   const supabase = adminClient();
   const { data, error } = await supabase
     .from('accesos')
-    .select('email, activo, vence_el, origen, created_at')
+    .select('email, activo, vence_el, origen, created_at, bienvenida_id, bienvenida_estado, bienvenida_at')
     .order('created_at', { ascending: false, nullsFirst: false });
   if (error) {
     console.error('Error listando accesos:', error);
@@ -41,7 +41,21 @@ export async function GET(request: Request) {
   const { data: profs } = await supabase.from('profiles').select('id, last_seen_at');
   const seen = new Map((profs || []).map((p) => [p.id, p.last_seen_at as string | null]));
 
-  const accesos = (data || []).map((a) => {
+  // Actualiza el estado de entrega de las bienvenidas recientes aún sin resultado. Pocas y en serie por el límite de Resend.
+  const pendientes = (data || [])
+    .filter((a) => a.bienvenida_id && a.bienvenida_estado === 'enviado' && Date.now() - new Date(a.bienvenida_at).getTime() < 7 * DAY_MS)
+    .sort((a, b) => String(b.bienvenida_at).localeCompare(String(a.bienvenida_at)))
+    .slice(0, 5);
+  for (const a of pendientes) {
+    const estado = await consultarEntrega(a.bienvenida_id);
+    if (!estado) break;
+    if (estado === a.bienvenida_estado) continue;
+    a.bienvenida_estado = estado;
+    const { error: saveError } = await supabase.from('accesos').update({ bienvenida_estado: estado }).eq('email', a.email);
+    if (saveError) console.error('Error guardando el estado de la bienvenida:', saveError);
+  }
+
+  const accesos = (data || []).map(({ bienvenida_id: _id, ...a }) => {
     const u = users.get(String(a.email).trim().toLowerCase());
     const ultima_visita = (u && seen.get(u.id)) || u?.last_sign_in_at || null;
     return { ...a, ultima_visita };
@@ -96,6 +110,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'No se pudo guardar.' }, { status: 500 });
   }
   const correo = yaVigente ? null : await sendBienvenida({ email, dias, venceEl });
+  if (correo) {
+    const { error: logError } = await supabase
+      .from('accesos')
+      .update({
+        bienvenida_id: correo.id ?? null,
+        bienvenida_estado: correo.sent ? 'enviado' : 'fallido',
+        bienvenida_at: new Date().toISOString(),
+      })
+      .eq('email', email);
+    if (logError) console.error('Error registrando la bienvenida:', logError);
+  }
   return NextResponse.json({ ok: true, correoBienvenida: correo });
 }
 
