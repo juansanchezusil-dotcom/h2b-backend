@@ -3,6 +3,7 @@ import { aiUserId, guardAiRequest } from '../../../../src/ai/guard';
 import { aiClient, generateTextWithFallback, isTransientGeminiError } from '../../../../src/ai/callGemini';
 import { errMsg } from '../../../../src/utils/errors';
 import { initialSubjects } from '../../../../src/ai/emailSubject';
+import { clip } from '../../../../src/ai/interviewSim';
 
 function corsHeaders(origin: string | null) {
   return {
@@ -40,17 +41,17 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const emailType: string = body.emailType || 'initial';
-    const jobTitle: string = body.jobTitle || 'the H-2B position';
-    const companyName: string = body.companyName || 'your company';
-    const location: string = body.location || '';
+    const jobTitle: string = clip(body.jobTitle, 150) || 'the H-2B position';
+    const companyName: string = clip(body.companyName, 150) || 'your company';
+    const location: string = clip(body.location, 150);
     const availability: string = typeof body.availability === 'string' ? body.availability.trim().slice(0, 600) : '';
     const employerMessage: string = typeof body.employerMessage === 'string' ? body.employerMessage.trim().slice(0, 3000) : '';
     const jobDuties: string = typeof body.jobDuties === 'string' ? body.jobDuties.trim().slice(0, 1500) : '';
     const contactName: string = typeof body.contactName === 'string' ? body.contactName.replace(/["\r\n]+/g, ' ').trim().slice(0, 80) : '';
-    const candidateName: string = body.candidateName || '';
-    const baseCvText: string = (body.baseCvText || '').trim();
-    const skills: string[] = Array.isArray(body.skills) ? body.skills.filter(Boolean) : [];
-    const englishLevel: string = body.englishLevel || '';
+    const candidateName: string = clip(body.candidateName, 100);
+    const baseCvText: string = clip(body.baseCvText, 8000);
+    const skills: string[] = Array.isArray(body.skills) ? body.skills.map((s: unknown) => clip(s, 80)).filter(Boolean).slice(0, 30) : [];
+    const englishLevel: string = clip(body.englishLevel, 60);
 
     if (!EMAIL_TYPES[emailType]) {
       return NextResponse.json({ error: 'Tipo de correo no reconocido' }, { status: 400, headers });

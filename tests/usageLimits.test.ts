@@ -33,6 +33,11 @@ describe('guardAiRequest', () => {
     expect((await guardAiRequest(request(), {}))?.status).toBe(429);
   });
 
+  it('corta con 429 si el correo ya gastó el cupo, aunque la cuenta sea nueva', async () => {
+    rpc.mockResolvedValueOnce({ data: 1, error: null }).mockResolvedValueOnce({ data: false, error: null });
+    expect((await guardAiRequest(request(), {}))?.status).toBe(429);
+  });
+
   it('corta con 503 si el contador falla', async () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'caído' } });
     expect((await guardAiRequest(request(), {}))?.status).toBe(503);

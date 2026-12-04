@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { adminClient } from '../../../src/admin/auth';
 import { userHasActiveAccess } from '../../../src/auth/member';
 import { pushConfigured } from '../../../src/push/webPush';
+import { isAllowedPushEndpoint } from '../../../src/push/endpoints';
 
 function corsHeaders(origin: string | null) {
   return {
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
   const endpoint = typeof sub?.endpoint === 'string' ? sub.endpoint : '';
   const p256dh = typeof sub?.keys?.p256dh === 'string' ? sub.keys.p256dh : '';
   const auth = typeof sub?.keys?.auth === 'string' ? sub.keys.auth : '';
-  if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !p256dh || !auth || p256dh.length > 200 || auth.length > 100) {
+  if (!isAllowedPushEndpoint(endpoint) || endpoint.length > 1000 || !p256dh || !auth || p256dh.length > 200 || auth.length > 100) {
     return NextResponse.json({ error: 'Suscripción inválida.' }, { status: 400, headers });
   }
 

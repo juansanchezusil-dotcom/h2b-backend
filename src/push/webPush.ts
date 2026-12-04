@@ -1,5 +1,21 @@
 import webpush from 'web-push';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isAllowedPushEndpoint } from './endpoints';
+
+const SEND_TIMEOUT_MS = 8000;
+
+// El `timeout` de web-push solo corta conexiones inactivas: este es el plazo total por dispositivo
+async function withDeadline<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Tiempo de envío agotado')), SEND_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 // Lo que muestra el celular. `url` es a dónde lleva tocar el aviso (p. ej. /?tab=crm).
 export interface PushPayload {
@@ -33,11 +49,17 @@ export async function sendPushToUser(supabase: SupabaseClient, userId: string, p
 
   let delivered = 0;
   for (const s of subs || []) {
+    if (!isAllowedPushEndpoint(s.endpoint)) {
+      console.warn(`Suscripción push con dirección no permitida, se omite (id ${s.id})`);
+      continue;
+    }
     try {
-      await webpush.sendNotification(
-        { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-        JSON.stringify(payload),
-        { TTL: 60 * 60 * 12, urgency: 'normal' }
+      await withDeadline(
+        webpush.sendNotification(
+          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+          JSON.stringify(payload),
+          { TTL: 60 * 60 * 12, urgency: 'normal', timeout: SEND_TIMEOUT_MS }
+        )
       );
       delivered++;
       await supabase.from('push_subscriptions').update({ last_ok_at: new Date().toISOString() }).eq('id', s.id);

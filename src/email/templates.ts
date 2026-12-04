@@ -32,7 +32,11 @@ const GOLD = '#C89B3C';
 export const escapeHtml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const firstName = (nombre: string | null) => (nombre || '').trim().split(/\s+/)[0] || '';
+// El nombre lo escribe cualquiera en el Mapa público: solo letras, apóstrofo y guion, para que no viaje un enlace
+export const firstName = (nombre: string | null) => {
+  const first = (nombre || '').trim().split(/\s+/)[0] || '';
+  return /^\p{L}[\p{L}\p{M}'’-]{0,29}$/u.test(first) ? first : '';
+};
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 interface Body {

@@ -53,19 +53,18 @@ export async function POST(request: Request) {
   const supabase = adminClient();
   const row = {
     nombre: clip(body.nombre, 80) || null,
-    consent_at: new Date().toISOString(),
     role: role || null,
     industry: role || null,
     stage: clip(body.stage, 20) || null,
     answers,
     updated_at: new Date().toISOString(),
-    // Si vuelve a dejar su correo aceptando, el consentimiento se renueva
-    unsubscribed_at: null,
   };
   const existing = await supabase.from('map_leads').select('id').eq('email', email).maybeSingle();
+  // En un registro que ya existe no se toca el consentimiento ni la baja: aquí nadie demuestra que el correo es suyo.
+  // Para volver a recibir correos está el enlace firmado de /api/avisos.
   const { error } = existing.data
     ? await supabase.from('map_leads').update(row).eq('id', existing.data.id)
-    : await supabase.from('map_leads').insert({ email, ...row });
+    : await supabase.from('map_leads').insert({ email, consent_at: new Date().toISOString(), ...row });
   if (error) {
     console.error('Error guardando el correo del Mapa público:', error);
     return NextResponse.json({ error: 'No pudimos guardar tu correo. Intenta de nuevo.' }, { status: 500, headers });
