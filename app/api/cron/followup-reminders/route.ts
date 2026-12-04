@@ -7,6 +7,7 @@ import { runMapaSequence } from '../../../../src/email/mapaSequence';
 import { runJobAlerts } from '../../../../src/email/jobAlerts';
 import { runPush } from '../../../../src/push/runPush';
 import { runErrorDigest } from '../../../../src/errors/errorDigest';
+import { appliedDates } from '../../../../src/jobs/followup';
 import { isCronAuthorized } from '../../../../src/auth/cronAuth';
 
 export async function GET(request: Request) {
@@ -30,23 +31,7 @@ export async function GET(request: Request) {
   const appliedAt = new Map<string, string>();
   const fillApplied = async (apps: { id: string }[]) => {
     const ids = apps.map((a) => a.id).filter((id) => !appliedAt.has(id));
-    for (let i = 0; i < ids.length; i += 150) {
-      const { data, error } = await supabase
-        .from('application_events')
-        .select('application_id, created_at')
-        .in('application_id', ids.slice(i, i + 150))
-        .in('to_status', ['postulado', 'seguimiento'])
-        .eq('source', 'trigger')
-        .order('created_at', { ascending: true });
-      if (error) {
-        console.error('No se pudo leer el historial de postulaciones (se usa created_at):', error);
-        continue;
-      }
-      for (const e of data || []) {
-        // Ordenado de más antiguo a más reciente: se queda con la primera vez que pasó a postulado
-        if (!appliedAt.has(e.application_id)) appliedAt.set(e.application_id, e.created_at);
-      }
-    }
+    for (const [id, date] of await appliedDates(supabase, ids)) appliedAt.set(id, date);
   };
   const daysSinceApplied = (app: { id: string; created_at: string }) =>
     (Date.now() - new Date(appliedAt.get(app.id) || app.created_at).getTime()) / (1000 * 60 * 60 * 24);
@@ -57,6 +42,7 @@ export async function GET(request: Request) {
     return data.user.email;
   };
 
+  let movedDay5 = 0;
   let promoted7 = 0;
   let reminders14 = 0;
   let closed21 = 0;
@@ -184,8 +170,8 @@ export async function GET(request: Request) {
   }
 
   // ======================================================
-  // PASO 3 — DÍA 7: promueve "postulado" → "seguimiento"
-  // y envía el primer aviso de seguimiento
+  // PASO 3 — DÍA 7: envía el primer aviso de seguimiento (y pasa a
+  // "seguimiento" la que todavía siga en "postulado")
   //
   // Incluye también 'seguimiento': si la persona mueve la tarjeta a mano
   // con el botón del CRM antes de que corra el cron, la fila deja de estar
@@ -223,7 +209,7 @@ export async function GET(request: Request) {
         <p>Hola,</p>
         <p>Ya pasaron 7 días desde que postulaste a <strong>${app.company_name}</strong>
         (${app.job_title || 'vacante H-2B'}) y aún no has recibido respuesta.</p>
-        <p>Movimos esta tarjeta a <strong>"Seguimiento"</strong> en tu CRM. Te recomendamos
+        <p>La tarjeta está en <strong>"Seguimiento"</strong> en tu CRM. Te recomendamos
         escribirle a la empresa para preguntar por el estado de tu postulación.</p>
         <p>Entra a tu <a href="https://app.juanteavisa.com">Portal H-2B</a> para ver el detalle
         y usar la plantilla de seguimiento del Kit de Inicio Rápido.</p>
@@ -248,6 +234,40 @@ export async function GET(request: Request) {
     }
 
     promoted7++;
+  }
+
+  // ======================================================
+  // PASO 4 — DÍA 5: "postulado" → "seguimiento", sin correo. La tarjeta
+  // avisa en la app cuántos días faltan para escribir. Solo días 5 y 6:
+  // las más antiguas las trata el paso 3.
+  // ======================================================
+  const { data: day5Candidates, error: day5Error } = await supabase
+    .from('applications')
+    .select('id, created_at, reply_type')
+    .eq('status', 'postulado');
+
+  if (day5Error) {
+    console.error('Error consultando candidatos día 5:', day5Error);
+  }
+
+  await fillApplied(day5Candidates || []);
+  for (const app of (day5Candidates || []).filter((a: { reply_type?: string | null }) => !a.reply_type)) {
+    const days = daysSinceApplied(app);
+    if (days < 5 || days >= 7) continue;
+
+    const { error: updateError } = await supabase
+      .from('applications')
+      .update({ status: 'seguimiento' })
+      .eq('id', app.id)
+      .eq('status', 'postulado'); // si la persona la movió mientras tanto, no se toca
+
+    if (updateError) {
+      console.error(`No se pudo pasar a seguimiento ${app.id}:`, updateError);
+      failures.push(`día5:${app.id} update-error`);
+      continue;
+    }
+
+    movedDay5++;
   }
 
   // Correos de renovación y reenganche. Vienen apagados (ENGAGEMENT_EMAILS) y un fallo aquí nunca debe
@@ -302,6 +322,7 @@ export async function GET(request: Request) {
     push,
     errorDigest,
     mapaSequence,
+    movedDay5,
     promoted7,
     reminders14,
     closed21,

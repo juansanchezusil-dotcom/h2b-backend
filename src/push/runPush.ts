@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { userHasActiveAccess } from '../auth/member';
 import { routeOfJob } from '../jobs/roleMatch';
+import { appliedDates, isFollowupDue } from '../jobs/followup';
 import { weekKey } from '../email/engagement';
 import { pushConfigured, sendPushToUser, type PushPayload } from './webPush';
 
@@ -9,7 +10,7 @@ const DAY = 24 * 60 * 60 * 1000;
 // Avisos push diarios (corre dentro del cron de las 12:00 UTC, 7:00 en Perú). Solo a quien los activó en su
 // celular y tiene membresía vigente. Como mucho uno de cada tipo:
 // - ofertas: ofertas publicadas en las últimas 24 h que calzan con su puesto o industria (una vez al día)
-// - seguimientos: postulaciones de 7 días o más sin respuesta (una vez por semana)
+// - seguimientos: postulaciones a las que ya toca escribir, día 7 o 14 sin marcar el envío (una vez por semana)
 export interface PushSummary {
   enabled: boolean;
   users: number;
@@ -39,7 +40,7 @@ export async function runPush(opts: { supabase: SupabaseClient; now: number }): 
       .limit(1000),
     supabase
       .from('applications')
-      .select('user_id, company_name, created_at, reply_type')
+      .select('id, user_id, company_name, created_at, reply_type, followup1_sent_at, followup2_sent_at')
       .in('user_id', userIds)
       .eq('status', 'seguimiento')
       .lte('created_at', new Date(now - 7 * DAY).toISOString()),
@@ -48,9 +49,10 @@ export async function runPush(opts: { supabase: SupabaseClient; now: number }): 
 
   const profile = new Map((profRes.data || []).map((p) => [p.id as string, p]));
   const newJobs = (jobsRes.data || []).filter((j) => j.title && j.employer_name);
+  const appliedAt = await appliedDates(supabase, (appsRes.data || []).map((a) => a.id as string));
   const pendingByUser = new Map<string, string[]>();
   for (const a of appsRes.data || []) {
-    if (a.reply_type) continue; // si el empleador ya respondió, no hay que hacer seguimiento
+    if (!isFollowupDue(a, appliedAt.get(a.id), now)) continue; // aún no toca, ya lo envió o el empleador respondió
     const list = pendingByUser.get(a.user_id) || [];
     list.push(a.company_name || 'una empresa');
     pendingByUser.set(a.user_id, list);
