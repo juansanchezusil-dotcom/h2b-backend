@@ -1,3 +1,4 @@
+import { normalizarPais } from './paises';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadRadarInput } from './loadRadar';
 import { computeRadar } from './radar';
@@ -42,7 +43,7 @@ export async function loadPanelData(supabase: SupabaseClient, now: number, dias:
   }
 
   const paisByUser = new Map<string, string | null>();
-  for (const p of profRes.data || []) paisByUser.set(p.id, p.pais_origen ?? null);
+  for (const p of profRes.data || []) paisByUser.set(p.id, normalizarPais(p.pais_origen));
 
   return {
     now,

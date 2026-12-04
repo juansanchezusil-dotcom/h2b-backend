@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { adminClient, requireAdmin } from '../../../../src/admin/auth';
+import { normalizarPais } from '../../../../src/admin/paises';
 import { defaultAccessDays } from '../../../../src/admin/accessDays';
 import { consultarEntrega, sendBienvenida } from '../../../../src/email/bienvenida';
 
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
     }
     if (list.users.length < 200) break;
   }
-  const { data: profs } = await supabase.from('profiles').select('id, last_seen_at');
+  const { data: profs } = await supabase.from('profiles').select('id, last_seen_at, pais_origen');
   const seen = new Map((profs || []).map((p) => [p.id, p.last_seen_at as string | null]));
 
   // Actualiza el estado de entrega de las bienvenidas recientes aún sin resultado. Pocas y en serie por el límite de Resend.
@@ -55,10 +56,12 @@ export async function GET(request: Request) {
     if (saveError) console.error('Error guardando el estado de la bienvenida:', saveError);
   }
 
+  const paises = new Map((profs || []).map((p) => [p.id, normalizarPais(p.pais_origen)]));
+
   const accesos = (data || []).map(({ bienvenida_id: _id, ...a }) => {
     const u = users.get(String(a.email).trim().toLowerCase());
     const ultima_visita = (u && seen.get(u.id)) || u?.last_sign_in_at || null;
-    return { ...a, ultima_visita };
+    return { ...a, ultima_visita, pais: (u && paises.get(u.id)) || null };
   });
   return NextResponse.json({ accesos });
 }
