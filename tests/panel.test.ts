@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- el resultado de buildPanel cambia por vista; aquí solo se leen campos */
 import { describe, expect, it } from 'vitest';
 import { computeRadar, type RadarInput } from '../src/admin/radar';
-import { buildPanel, detalleIngresos, etapaOf, ingresoEstimado, initials, maskEmail, parseFilters, planOf, snapshotRow, type PanelData } from '../src/admin/panel';
+import { nombreCorto, quienDe, buildPanel, detalleIngresos, etapaOf, ingresoEstimado, initials, maskEmail, parseFilters, planOf, snapshotRow, type PanelData } from '../src/admin/panel';
 
 const DAY = 86_400_000;
 const now = Date.parse('2026-12-10T15:00:00Z');
@@ -61,6 +61,11 @@ function fixture(): PanelData {
 describe('privacidad', () => {
   it('enmascara correos e iniciales', () => {
     expect(maskEmail('maria.lopez@gmail.com')).toBe('ma***@g***.com');
+    expect(nombreCorto('Roberto Hernández Díaz')).toBe('Rob Her');
+    expect(nombreCorto('Ana')).toBe('Ana');
+    expect(quienDe({ nombre: 'Roberto Hernández', email: 'rh@gmail.com' }, false)).toBe('Rob Her');
+    expect(quienDe({ nombre: 'Roberto Hernández', email: 'rh@gmail.com' }, true)).toBe('Roberto Hernández');
+    expect(quienDe({ nombre: '', email: 'luis@gmail.com' }, false)).not.toContain('@gmail.com');
     expect(initials('Ana Gómez')).toBe('AG');
     expect(initials('luis@gmail.com')).toBe('L');
   });

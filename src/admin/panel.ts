@@ -67,8 +67,20 @@ export function initials(name: string): string {
   const parts = name.replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean);
   return (parts.slice(0, 2).map((p) => p[0]!.toUpperCase()).join('') || '?').slice(0, 2);
 }
+// Con "Correos visibles" va el nombre completo. Sin activarlo, las 3 primeras letras del nombre y del
+// apellido ("Rob Her"): alcanza para reconocer a la persona sin mostrar el nombre entero. Sin nombre, el
+// correo, enmascarado hasta activar el interruptor.
+export function nombreCorto(nombre: string): string {
+  const partes = nombre.trim().split(/\s+/).filter(Boolean);
+  return partes.slice(0, 2).map((p) => p.slice(0, 3)).join(' ');
+}
+export function quienDe(m: Pick<Miembro, 'nombre' | 'email'>, mostrar: boolean): string {
+  const nombre = m.nombre?.trim();
+  if (nombre) return mostrar ? nombre : nombreCorto(nombre);
+  return mostrar ? m.email : maskEmail(m.email);
+}
 const who = (m: Miembro, mostrar: boolean) => ({
-  quien: mostrar ? m.nombre || m.email : initials(m.nombre || m.email),
+  quien: quienDe(m, mostrar),
   correo: mostrar ? m.email : maskEmail(m.email),
 });
 

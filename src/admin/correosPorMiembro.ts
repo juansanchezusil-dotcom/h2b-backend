@@ -1,5 +1,5 @@
 import type { Miembro } from './radar';
-import { initials, maskEmail } from './panel';
+import { maskEmail, quienDe } from './panel';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -59,7 +59,7 @@ export function correosPorMiembro(
     else veredicto = { tono: 'ok', texto: 'No se le ha enviado ningún correo automático.' };
 
     return {
-      quien: mostrar ? m.nombre || m.email : initials(m.nombre || m.email),
+      quien: quienDe(m, mostrar),
       correo: mostrar ? m.email : maskEmail(m.email),
       estado: m.estado,
       diasSinEntrar: m.diasSinEntrar,
