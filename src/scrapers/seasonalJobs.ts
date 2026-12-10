@@ -18,7 +18,16 @@ interface JobRecord {
   job_duties: string | null;
   workers_requested: number;
   full_time: string;
+  // Meses de experiencia que pide el empleador (0 = no pide). null si la fuente no lo informa.
+  min_experience_months: number | null;
   source: string;
+}
+
+// "0", "3", 12... -> meses; vacío o no numérico -> null (no se sabe), nunca 0 inventado
+export function minExperienceMonths(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 && n <= 600 ? Math.round(n) : null;
 }
 
 export async function scrapeSeasonalJobs(): Promise<JobRecord[]> {
@@ -133,6 +142,9 @@ export async function scrapeSeasonalJobs(): Promise<JobRecord[]> {
         const workers = getDeepVal(item, ['tempneedWkrPos', 'nbrWorkersRequested', 'numberOfWorkersRequested', 'workersRequested']) || 0;
         const fullTime = getDeepVal(item, ['fullTimePosition', 'fullTime']) || 'Yes';
 
+        // Experiencia mínima que exige la oferta (campo del DOL, en meses)
+        const minExp = minExperienceMonths(getDeepVal(item, ['jobMinexpmonths']));
+
         // Fechas
         const beginDate = getDeepVal(item, ['tempneedStart', 'jobstartdate', 'begin_date', 'jobStartDate']);
         const endDate = getDeepVal(item, ['tempneedEnd', 'jobenddate', 'end_date', 'jobEndDate']);
@@ -153,6 +165,7 @@ export async function scrapeSeasonalJobs(): Promise<JobRecord[]> {
           job_duties: duties ? String(duties) : null,
           workers_requested: Number(workers) || 0,
           full_time: String(fullTime),
+          min_experience_months: minExp,
           source: 'DOL'
         };
       })
