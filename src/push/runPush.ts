@@ -3,6 +3,7 @@ import { userHasActiveAccess } from '../auth/member';
 import { routeOfJob } from '../jobs/roleMatch';
 import { appliedDates, isFollowupDue } from '../jobs/followup';
 import { weekKey } from '../email/engagement';
+import { retoInicioMs, semanaDelAviso } from '../admin/reto';
 import { pushConfigured, sendPushToUser, type PushPayload } from './webPush';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -14,7 +15,7 @@ const DAY = 24 * 60 * 60 * 1000;
 export interface PushSummary {
   enabled: boolean;
   users: number;
-  sent: { ofertas: number; seguimientos: number };
+  sent: { ofertas: number; seguimientos: number; reto: number };
   failed: string[];
 }
 
@@ -22,7 +23,7 @@ const dayKey = (now: number) => new Date(now).toISOString().slice(0, 10);
 
 export async function runPush(opts: { supabase: SupabaseClient; now: number }): Promise<PushSummary> {
   const { supabase, now } = opts;
-  const summary: PushSummary = { enabled: pushConfigured(), users: 0, sent: { ofertas: 0, seguimientos: 0 }, failed: [] };
+  const summary: PushSummary = { enabled: pushConfigured(), users: 0, sent: { ofertas: 0, seguimientos: 0, reto: 0 }, failed: [] };
   if (!summary.enabled) return summary;
 
   const { data: subs, error: subsError } = await supabase.from('push_subscriptions').select('user_id');
@@ -31,7 +32,7 @@ export async function runPush(opts: { supabase: SupabaseClient; now: number }): 
   if (!userIds.length) return summary;
 
   const [profRes, jobsRes, appsRes] = await Promise.all([
-    supabase.from('profiles').select('id, target_role, industry, experiencia_industria, experiencia_industria_b').in('id', userIds),
+    supabase.from('profiles').select('id, target_role, industry, experiencia_industria, experiencia_industria_b, reto_inicio_el').in('id', userIds),
     supabase
       .from('jobs')
       .select('title, employer_name, created_at')
@@ -59,7 +60,7 @@ export async function runPush(opts: { supabase: SupabaseClient; now: number }): 
   }
 
   // Registra antes de enviar (así un reintento del cron no repite el aviso); si no llegó a ningún dispositivo, lo deshace
-  const deliver = async (userId: string, kind: 'ofertas' | 'seguimientos', key: string, payload: PushPayload) => {
+  const deliver = async (userId: string, kind: 'ofertas' | 'seguimientos' | 'reto', key: string, payload: PushPayload) => {
     const { error: logError } = await supabase.from('push_log').insert({ user_id: userId, kind, dedupe_key: key });
     if (logError) {
       if (logError.code !== '23505') {
@@ -99,6 +100,17 @@ export async function runPush(opts: { supabase: SupabaseClient; now: number }): 
           tag: 'ofertas',
         });
       }
+    }
+
+    // Aviso semanal del Reto (semanas 1 a 3, desde que la persona terminó su perfil y su CV): una vez por semana de cada persona
+    const semana = semanaDelAviso(now, retoInicioMs(p?.reto_inicio_el as string | null | undefined));
+    if (semana) {
+      await deliver(userId, 'reto', `w${semana.semana}`, {
+        title: `🎯 ${semana.titulo}`,
+        body: semana.push,
+        url: '/?tab=dashboard&from=push&kind=reto',
+        tag: 'reto',
+      });
     }
 
     const pending = pendingByUser.get(userId) || [];

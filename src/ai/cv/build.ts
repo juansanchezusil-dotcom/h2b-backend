@@ -23,6 +23,8 @@ export interface BuiltCv {
   languages: string[];
   availability: string;
   sectionTitle: string;
+  // CV funcional (ruta C): perfil, habilidades y formación van antes de la experiencia práctica
+  functional: boolean;
 }
 
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -161,12 +163,14 @@ export function buildVerifiedCv(profile: CandidateProfile, modelOutput: unknown)
       languages,
       availability: availabilityParts.join(' '),
       sectionTitle: profile.route === 'C' ? 'RELEVANT PRACTICAL EXPERIENCE' : 'PROFESSIONAL EXPERIENCE',
+      functional: profile.route === 'C',
     },
   };
 }
 
 // Texto plano del CV, armado por código a partir del CV ya verificado.
 // Sigue el orden de la plantilla: Summary, Key Skills, Experience, Education, Languages, Availability.
+// En el CV funcional (ruta C) la formación va antes de la experiencia práctica.
 export function cvToText(cv: BuiltCv): string {
   const out: string[] = [];
   out.push(cv.header.fullName.toUpperCase());
@@ -175,6 +179,12 @@ export function cvToText(cv: BuiltCv): string {
   if (contact) out.push(contact);
   if (cv.summary) out.push('', 'PROFESSIONAL SUMMARY', cv.summary);
   if (cv.skills.length) out.push('', 'KEY SKILLS', cv.skills.join(' • '));
+
+  const edu = [...cv.education, ...cv.certifications];
+  const pushEducation = () => {
+    if (edu.length) out.push('', 'EDUCATION & CERTIFICATIONS', ...edu);
+  };
+  if (cv.functional) pushEducation();
 
   const exps = cv.experiences.filter((e) => e.heading && (e.bullets.length > 0 || e.dates));
   if (exps.length) {
@@ -186,8 +196,7 @@ export function cvToText(cv: BuiltCv): string {
       for (const b of e.bullets) out.push(`• ${b.text}`);
     }
   }
-  const edu = [...cv.education, ...cv.certifications];
-  if (edu.length) out.push('', 'EDUCATION & CERTIFICATIONS', ...edu);
+  if (!cv.functional) pushEducation();
   if (cv.languages.length) out.push('', 'LANGUAGES', cv.languages.join(' | '));
   if (cv.availability) out.push('', 'AVAILABILITY', cv.availability);
   return out.join('\n');

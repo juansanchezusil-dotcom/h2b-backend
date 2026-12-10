@@ -210,7 +210,7 @@ export function buildGeneratePrompt(opts: {
   const strategy: Record<string, string> = {
     A: 'RUTA A (experiencia directa): vende RESULTADOS, responsabilidades y habilidades técnicas; prioriza evidencia concreta.',
     B: 'RUTA B (experiencia transferible): vende la CONEXIÓN entre su experiencia previa y el puesto objetivo, con habilidades transferibles reales; no afirmes funciones que no hizo.',
-    C: 'RUTA C (experiencia práctica / no tradicional): vende CAPACIDAD + experiencia práctica + potencial de aprendizaje. Usa una sección "Relevant Practical Experience" con descripciones honestas; nada se presenta como empleo formal si no lo fue.',
+    C: 'RUTA C (experiencia práctica / no tradicional): vende CAPACIDAD + experiencia práctica + potencial de aprendizaje. Usa una sección "Relevant Practical Experience" con descripciones honestas; nada se presenta como empleo formal si no lo fue. FORMATO FUNCIONAL (basado en habilidades): el CV pone primero el perfil, las habilidades y la formación, y la experiencia práctica va después y breve. Perfil: de 3 a 4 líneas con el puesto que busca, su actitud o disposición (solo si la dijo) y lo que puede aportar. Habilidades: primero las duras que dijo (herramientas, tareas, idiomas); las blandas (trabajo en equipo, puntualidad, comunicación) solo si la persona las mencionó o las confirmó con un ejemplo real. Formación: estudios, cursos y certificaciones que dio. Experiencia no tradicional (voluntariado, trabajos informales, ayuda familiar, proyectos escolares, negocio propio): cuenta solo si la persona la confirmó.',
   };
 
   return `${MASTER_RULES}

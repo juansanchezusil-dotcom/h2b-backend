@@ -8,7 +8,7 @@ export async function loadRadarInput(supabase: SupabaseClient, now: number): Pro
 
   const [accesosRes, profilesRes, appsRes, eventsRes] = await Promise.all([
     supabase.from('accesos').select('email, vence_el, origen, created_at, contactado_el, nota_admin, canal_contacto, insignia_el').eq('activo', true),
-    supabase.from('profiles').select('id, full_name, last_seen_at, perfil_completado, base_cv_text, manual_steps'),
+    supabase.from('profiles').select('id, full_name, last_seen_at, perfil_completado, reto_inicio_el, base_cv_text, manual_steps'),
     supabase.from('applications').select('user_id, status').limit(20000),
     supabase
       .from('application_events')
@@ -37,6 +37,7 @@ export async function loadRadarInput(supabase: SupabaseClient, now: number): Pro
       full_name: p.full_name,
       last_seen_at: p.last_seen_at,
       perfil_completado: p.perfil_completado,
+      reto_inicio_el: p.reto_inicio_el,
       hasCv: (p.base_cv_text || '').trim().length >= 30,
       passport: !!p.manual_steps?.passport,
       ds160: !!p.manual_steps?.ds160,

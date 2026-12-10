@@ -1,6 +1,8 @@
 // Radar de actividad de los miembros (solo para el administrador). Función pura: recibe los datos ya
 // leídos y devuelve el estado de cada miembro, para poder probarla sin base de datos.
 
+import { retoDia, retoInicioMs } from './reto';
+
 // Umbrales del negocio, en un solo lugar para ajustarlos con datos reales.
 export const RADAR = {
   coolingDays: 7, // desde aquí: "enfriándose"
@@ -36,7 +38,7 @@ export interface RadarInput {
   // por correo en minúsculas
   users: Map<string, { id: string; last_sign_in_at: string | null }>;
   // por id de usuario
-  profiles: Map<string, { full_name: string | null; last_seen_at: string | null; perfil_completado: boolean | null; hasCv: boolean; passport?: boolean; ds160?: boolean }>;
+  profiles: Map<string, { full_name: string | null; last_seen_at: string | null; perfil_completado: boolean | null; reto_inicio_el?: string | null; hasCv: boolean; passport?: boolean; ds160?: boolean }>;
   // cuántas postulaciones tiene la persona en cada estado ("guardadas", "postulado", "entrevista"...)
   statusCounts: Map<string, Record<string, number>>;
   events: { user_id: string; company_name: string; from_status: string | null; to_status: string; created_at: string }[];
@@ -52,7 +54,9 @@ export interface Miembro {
   postulaciones30: number;
   diasParaVencer: number | null;
   pasos: { passport: boolean; ds160: boolean }; // pasos manuales del Mapa
-  diasDesdeAlta: number | null; // días reales desde que se dio el acceso (el Reto usa 30)
+  diasDesdeAlta: number | null; // días reales desde que se dio el acceso
+  retoInicioMs: number | null; // cuándo empezó su Reto (al terminar perfil y CV de la Ruta A); null si aún no
+  diasReto: number | null; // días desde que empezó su Reto; null si aún no empieza
   venceEl: string | null; // fecha exacta de vencimiento (identifica 'el mismo aviso' en los correos)
   origen: string | null;
   sinArrancar: boolean;
@@ -61,6 +65,7 @@ export interface Miembro {
   prioridadRenovacion: boolean;
   compromiso: {
     dia: number | null;
+    antes: boolean; // el Reto todavía no empieza: falta su perfil o su CV de la Ruta A
     llegoAlDia30: boolean;
     califica: boolean | null;
     faltan: string[];
@@ -159,13 +164,17 @@ export function computeRadar(input: RadarInput): { resumen: Resumen; miembros: M
     const prioridadRenovacion = porVencer && (estado !== 'activo' || postulaciones30 < RADAR.goal);
 
     // Compromiso de PRO: a los 30 días, "califica" si tiene perfil, CV y las postulaciones de la meta
-    const llegoAlDia30 = diasDesdeAlta !== null && diasDesdeAlta >= RADAR.commitmentDays;
+    // El Reto cuenta desde que terminó su perfil y el CV de su ruta principal (lo fija la base, una sola vez)
+    const inicioReto = retoInicioMs(profile?.reto_inicio_el);
+    const diasReto = retoDia(now, inicioReto);
+    const llegoAlDia30 = diasReto !== null && diasReto >= RADAR.commitmentDays;
     const faltan: string[] = [];
     if (!perfilListo) faltan.push('perfil');
     if (!hasCv) faltan.push('CV');
     if (postulaciones30 < RADAR.goal) faltan.push(`postulaciones (${postulaciones30} de ${RADAR.goal})`);
     const compromiso = {
-      dia: diasDesdeAlta === null ? null : Math.min(diasDesdeAlta + 1, RADAR.commitmentDays),
+      dia: diasReto === null ? null : Math.min(diasReto + 1, RADAR.commitmentDays),
+      antes: diasReto === null,
       llegoAlDia30,
       califica: llegoAlDia30 ? faltan.length === 0 : null,
       faltan,
@@ -215,6 +224,8 @@ export function computeRadar(input: RadarInput): { resumen: Resumen; miembros: M
       diasParaVencer,
       pasos: { passport: !!profile?.passport, ds160: !!profile?.ds160 },
       diasDesdeAlta,
+      retoInicioMs: inicioReto,
+      diasReto,
       venceEl: a.vence_el,
       origen: a.origen,
       sinArrancar,

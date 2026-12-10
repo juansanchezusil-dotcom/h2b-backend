@@ -2,7 +2,9 @@
 // tuteo, directos. Reglas que no se rompen: no se promete visa, patrocinio, entrevista ni empleo; no hay
 // urgencia inventada (las fechas son las reales); y siempre se puede responder o darse de baja.
 
-export type EmailKind = 'renewal_7' | 'renewal_3' | 'renewal_after' | 'reengage' | 'reto_30' | 'primer_ingreso';
+import { RETO_SEMANAS } from '../admin/reto';
+
+export type EmailKind = 'renewal_7' | 'renewal_3' | 'renewal_after' | 'reengage' | 'reto_30' | 'primer_ingreso' | 'reto_semana';
 
 export interface TemplateData {
   nombre: string | null;
@@ -18,6 +20,8 @@ export interface TemplateData {
   // Reto de 30 días: si llegó a la meta (perfil, CV y postulaciones) y, si no, qué le falta
   retoCumplido?: boolean;
   retoFaltan?: string[];
+  // Aviso semanal del Reto: semana 1 a 3
+  retoSemana?: 1 | 2 | 3;
 }
 
 export interface RenderedEmail {
@@ -79,6 +83,15 @@ function body(kind: EmailKind, d: TemplateData): Body {
         ],
         button: { label: 'Entrar a la app', url: d.appUrl },
       };
+
+    case 'reto_semana': {
+      const s = RETO_SEMANAS[d.retoSemana ?? 1];
+      return {
+        subject: s.titulo,
+        paragraphs: [hola, ...s.pasos, 'Cada paso se marca solo con lo que haces en la app. Si algo te frena, respóndeme este correo.'],
+        button: { label: 'Abrir mi Mapa', url: d.appUrl },
+      };
+    }
 
     case 'reto_30': {
       if (d.retoCumplido) {

@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Resend } from 'resend';
 import { computeRadar, RADAR, type Miembro } from '../admin/radar';
 import { loadRadarInput } from '../admin/loadRadar';
+import { semanaDelAviso } from '../admin/reto';
 import { renderAdminDigest, renderEmail, type DigestItem, type EmailKind, type TemplateData } from './templates';
 import { unsubscribeUrl, BACKEND_URL } from './unsubscribe';
 
@@ -114,12 +115,13 @@ export function planEmails(input: PlanInput): PlannedEmail[] {
       }
     }
 
-    // 2) Reto de 30 días: una sola vez por persona, al cumplirse los 30 días (felicita o ofrece ayuda)
-    const alta = m.diasDesdeAlta;
+    // 2) Reto de 30 días: una sola vez por persona, al cumplirse los 30 días del Reto (felicita o ofrece ayuda).
+    // El Reto cuenta desde que la persona terminó su perfil y el CV de su ruta principal.
+    const diaReto = m.diasReto;
     if (
-      alta !== null &&
-      alta >= ENGAGEMENT.retoWindow[0] &&
-      alta <= ENGAGEMENT.retoWindow[1] &&
+      diaReto !== null &&
+      diaReto >= ENGAGEMENT.retoWindow[0] &&
+      diaReto <= ENGAGEMENT.retoWindow[1] &&
       contactedDays >= ENGAGEMENT.skipIfContactedRetoDays &&
       !sent('reto_30', 'reto')
     ) {
@@ -127,7 +129,15 @@ export function planEmails(input: PlanInput): PlannedEmail[] {
       continue;
     }
 
+    // 2a) Aviso semanal del Reto (semanas 1 a 3): una vez por persona y por semana
+    const semana = semanaDelAviso(now, m.retoInicioMs);
+    if (semana && contactedDays >= ENGAGEMENT.skipIfContactedRetoDays && !sent('reto_semana', `w${semana.semana}`)) {
+      planned.push({ userId, email: m.email, kind: 'reto_semana', dedupeKey: `w${semana.semana}`, data: { ...data, retoSemana: semana.semana } });
+      continue;
+    }
+
     // 2b) Primer ingreso: quien nunca ha entrado y ya pasaron 3 días del alta. Una sola vez por persona.
+    const alta = m.diasDesdeAlta;
     if (
       m.diasSinEntrar === null &&
       alta !== null &&
@@ -348,6 +358,9 @@ export async function sendSampleEmails(resend: Resend, to: string): Promise<{ se
     { kind: 'renewal_after', data: { ...base, diasParaVencer: -2 }, label: 'Después de vencer' },
     { kind: 'reto_30', data: { ...base, postulaciones30: 42, retoCumplido: true, retoFaltan: [] }, label: 'Reto de 30 días (cumplido)' },
     { kind: 'reto_30', data: { ...base, postulaciones30: 18, retoCumplido: false, retoFaltan: ['postulaciones (18 de 40)'] }, label: 'Reto de 30 días (con ayuda)' },
+    { kind: 'reto_semana', data: { ...base, retoSemana: 1 }, label: 'Reto: semana 1 (completa y busca)' },
+    { kind: 'reto_semana', data: { ...base, retoSemana: 2 }, label: 'Reto: semana 2 (postula)' },
+    { kind: 'reto_semana', data: { ...base, retoSemana: 3 }, label: 'Reto: semana 3 (seguimiento y ritmo)' },
   ];
   const failed: string[] = [];
   let sent = 0;
