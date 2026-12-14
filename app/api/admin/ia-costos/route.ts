@@ -4,6 +4,8 @@ import { estimateCostUsd } from '../../../../src/ai/costTracking';
 
 export const dynamic = 'force-dynamic';
 
+const SOURCE_LABELS: Record<string, string> = { 'setter-crm': 'Setter (CRM)' };
+
 // Costo estimado de los asistentes de IA para el administrador: por día y por modelo, con total.
 // ?dias=30 (1 a 365). Solo lectura. El saldo real está en console.anthropic.com.
 export async function GET(request: Request) {
@@ -58,6 +60,15 @@ export async function GET(request: Request) {
     m.calls += r.calls;
     m.inputTokens += r.inputTokens;
     m.outputTokens += r.outputTokens;
+    m.costUsd += r.costUsd;
+  }
+  // El costo de sistemas externos (el setter del CRM) entra como un modelo más: así lo suman
+  // los totales, la tabla por modelo y la gráfica diaria de todos los paneles.
+  for (const r of external) {
+    const label = SOURCE_LABELS[r.source] ?? r.source;
+    rows.push({ day: r.day, model: label, calls: r.calls, inputTokens: 0, outputTokens: 0, costUsd: r.costUsd });
+    const m = (byModel[label] ??= { calls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 });
+    m.calls += r.calls;
     m.costUsd += r.costUsd;
   }
   const totalCostUsd = rows.reduce((sum, r) => sum + r.costUsd, 0);
