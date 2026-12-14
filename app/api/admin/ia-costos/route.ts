@@ -24,6 +24,25 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'No se pudo cargar el costo de IA.' }, { status: 500 });
   }
 
+  const ext = await adminClient()
+    .from('ai_cost_external')
+    .select('day, source, calls, cost_usd')
+    .gte('day', since)
+    .order('day', { ascending: false });
+  if (ext.error) console.error('Error leyendo ai_cost_external:', ext.error.message);
+  const external = (ext.data ?? []).map((r) => ({
+    day: r.day as string,
+    source: r.source as string,
+    calls: r.calls as number,
+    costUsd: Number(r.cost_usd),
+  }));
+  const externalBySource: Record<string, { calls: number; costUsd: number }> = {};
+  for (const r of external) {
+    const e = (externalBySource[r.source] ??= { calls: 0, costUsd: 0 });
+    e.calls += r.calls;
+    e.costUsd += r.costUsd;
+  }
+
   const rows = (data ?? []).map((r) => ({
     day: r.day as string,
     model: r.model as string,
@@ -51,6 +70,8 @@ export async function GET(request: Request) {
     totalCalls,
     avgCostPerCallUsd: totalCalls ? totalCostUsd / totalCalls : 0,
     byModel,
+    externalBySource,
+    external,
     rows,
   });
 }
