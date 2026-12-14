@@ -198,6 +198,21 @@ describe('buildPanel', () => {
   });
 });
 
+describe('costo de IA del setter del CRM', () => {
+  it('suma al costo total y al modelo, pero no al costo por miembro', () => {
+    const data = fixture();
+    data.aiCost.push({ day: iso(1).slice(0, 10), model: 'Setter (CRM)', calls: 87, input_tokens: 0, output_tokens: 0, cost_usd: 1.48 });
+    const r = buildPanel(data, { dias: 30 }, 'operacion') as any;
+    expect(r.ia.totalUsd).toBeCloseTo(2.08, 3); // 0.6 de la app + 1.48 del setter
+    expect(r.ia.llamadas).toBe(97);
+    expect(r.ia.porModelo['Setter (CRM)'].costUsd).toBeCloseTo(1.48, 3);
+    expect(r.ia.porFuncion['Setter (CRM)'].calls).toBe(87);
+    expect(r.ia.costoPorMiembro).toBeCloseTo(0.15, 3); // solo la app, entre los miembros vigentes
+    const k = (buildPanel(data, { dias: 30 }, 'resumen') as any).kpis.find((x: any) => x.id === 'costoIa');
+    expect(k.valor).toBeCloseTo(2.08, 3);
+  });
+});
+
 describe('detalle de ingresos', () => {
   const d = detalleIngresos(fixture().miembros, fixture().accesos, now);
 

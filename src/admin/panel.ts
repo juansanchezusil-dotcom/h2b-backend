@@ -32,7 +32,8 @@ export interface PanelData {
   apps: { user_id: string | null; job_title: string | null; status: string; reply_type: string | null; created_at: string }[];
   accesos: { email: string; created_at: string | null; activo: boolean | null; vence_el: string | null }[];
   leads: { created_at: string }[];
-  aiCost: { day: string; model: string; calls: number; input_tokens: number; output_tokens: number }[];
+  // cost_usd viene ya calculado en los sistemas externos (setter del CRM); en los demás se estima con tokens × tarifa.
+  aiCost: { day: string; model: string; calls: number; input_tokens: number; output_tokens: number; cost_usd?: number }[];
   aiUser: { day: string; user_id: string; feature: string; model: string; calls: number; input_tokens: number; output_tokens: number }[];
   aiUsageToday: { bucket: string | null; count: number }[];
   errors: { created_at: string; kind: string }[];
@@ -272,8 +273,11 @@ function dailySeries(items: { t: string; v: number }[], days: number, now: numbe
   return Object.values(out);
 }
 
-const costOf = (rows: { model: string; input_tokens: number; output_tokens: number }[]) =>
-  rows.reduce((s, r) => s + estimateCostUsd(r.model, Number(r.input_tokens), Number(r.output_tokens)), 0);
+export const EXTERNAL_COST_MODEL = 'Setter (CRM)';
+type CostRow = { model: string; input_tokens: number; output_tokens: number; cost_usd?: number };
+const rowCost = (r: CostRow) =>
+  r.cost_usd !== undefined ? Number(r.cost_usd) : estimateCostUsd(r.model, Number(r.input_tokens), Number(r.output_tokens));
+const costOf = (rows: CostRow[]) => rows.reduce((s, r) => s + rowCost(r), 0);
 
 // ---------- KPI ----------
 export interface Kpi {
@@ -326,7 +330,7 @@ export function buildKpis(ctx: Ctx): Kpi[] {
   const entDaily = dailySeries(evs.filter((e) => e.to_status === 'entrevista').map((e) => ({ t: e.created_at, v: 1 })), Math.min(p, 90), now);
   const leadsDaily = dailySeries(data.leads.map((l) => ({ t: l.created_at, v: 1 })), Math.min(p, 90), now);
   const costDaily = dailySeries(
-    data.aiCost.map((r) => ({ t: r.day, v: estimateCostUsd(r.model, Number(r.input_tokens), Number(r.output_tokens)) })),
+    data.aiCost.map((r) => ({ t: r.day, v: rowCost(r) })),
     Math.min(p, 90),
     now
   );
@@ -341,7 +345,7 @@ export function buildKpis(ctx: Ctx): Kpi[] {
     { id: 'respuesta', titulo: 'Tasa de respuesta', valor: tasa(appsCur), formato: 'pct', variacionPct: variation(tasa(appsCur), tasa(appsPrev)), spark: [], n: appsCur.length, definicion: 'Postulaciones del periodo con respuesta marcada por el miembro (reply_type), entre las postulaciones del periodo. Es un mínimo: solo cuentan las respuestas que el miembro marcó.' },
     { id: 'entrevistas', titulo: 'Entrevistas', valor: entCur, formato: 'n', variacionPct: variation(entCur, entPrev), spark: entDaily, definicion: 'Empresas que pasaron a "entrevista" en el periodo (application_events.to_status). El embudo de Miembros cuenta distinto: incluye a quien ya fue aceptado.' },
     { id: 'leads', titulo: 'Leads del Mapa', valor: leadsCur, formato: 'n', variacionPct: variation(leadsCur, leadsPrev), spark: leadsDaily, definicion: 'Correos nuevos del Mapa público en el periodo (map_leads.created_at). No depende de los filtros de miembros.' },
-    { id: 'costoIa', titulo: 'Costo de IA', valor: Math.round(costCur * 1000) / 1000, formato: 'usd', variacionPct: variation(costCur, costPrev), spark: costDaily, definicion: 'Costo estimado de las llamadas a Claude en el periodo: tokens registrados (ai_cost_daily) por la tarifa de cada modelo. No incluye Gemini de respaldo.' },
+    { id: 'costoIa', titulo: 'Costo de IA', valor: Math.round(costCur * 1000) / 1000, formato: 'usd', variacionPct: variation(costCur, costPrev), spark: costDaily, definicion: 'Costo estimado de las llamadas a Claude en el periodo: tokens registrados (ai_cost_daily) por la tarifa de cada modelo. Incluye el setter del CRM (ai_cost_external). No incluye Gemini de respaldo.' },
     { id: 'errores24h', titulo: 'Errores en 24 h', valor: err24, formato: 'n', variacionPct: variation(err24, errPrev24), spark: errDaily, definicion: 'Errores reportados por la app de los miembros en las últimas 24 horas (client_errors).' },
     { id: 'activos7', titulo: 'Activos esta semana', valor: activos7, formato: 'n', variacionPct: variation(activos7, snapPrev?.activos_7d ?? null), spark: snapSeries('activos_7d'), n: miembros.length, definicion: 'Miembros que entraron a la app en los últimos 7 días (profiles.last_seen_at, o último inicio de sesión).' },
   ];
@@ -584,9 +588,12 @@ function operacion(ctx: Ctx, kpis: Kpi[]) {
   for (const r of rows) {
     const m = (byModel[r.model] ??= { calls: 0, costUsd: 0 });
     m.calls += r.calls;
-    m.costUsd += estimateCostUsd(r.model, Number(r.input_tokens), Number(r.output_tokens));
+    m.costUsd += rowCost(r);
   }
   const totalCost = costOf(rows);
+  const externalRows = rows.filter((r) => r.cost_usd !== undefined);
+  const externalCost = costOf(externalRows);
+  const appCost = totalCost - externalCost;
   const userRows = data.aiUser.filter((r) => inWindow(r.day, cur - DAY, now + 1));
   const byFeature: Record<string, { calls: number; costUsd: number }> = {};
   const byUser = new Map<string, number>();
@@ -597,8 +604,14 @@ function operacion(ctx: Ctx, kpis: Kpi[]) {
     ft.costUsd += c;
     byUser.set(r.user_id, (byUser.get(r.user_id) || 0) + c);
   }
+  // El setter del CRM no es de un miembro, pero sí de una función: entra como tal y cuenta como atribuido.
+  if (externalRows.length) {
+    const ft = (byFeature[EXTERNAL_COST_MODEL] ??= { calls: 0, costUsd: 0 });
+    ft.calls += externalRows.reduce((s, r) => s + r.calls, 0);
+    ft.costUsd += externalCost;
+  }
   const vig = data.miembros.filter(vigente).length;
-  const trackedCost = [...byUser.values()].reduce((s, v) => s + v, 0);
+  const trackedCost = [...byUser.values()].reduce((s, v) => s + v, 0) + externalCost;
   const budget = Number(process.env.AI_BUDGET_USD) > 0 ? Number(process.env.AI_BUDGET_USD) : 20;
   const gastadoRegistrado = costOf(data.aiCost);
   const errByKind: Record<string, number> = {};
@@ -611,13 +624,13 @@ function operacion(ctx: Ctx, kpis: Kpi[]) {
       totalUsd: Math.round(totalCost * 1000) / 1000,
       llamadas: rows.reduce((s, r) => s + r.calls, 0),
       porDia: dailySeries(
-        data.aiCost.map((r) => ({ t: r.day, v: estimateCostUsd(r.model, Number(r.input_tokens), Number(r.output_tokens)) })),
+        data.aiCost.map((r) => ({ t: r.day, v: rowCost(r) })),
         p,
         now
       ),
       porModelo: byModel,
       porFuncion: byFeature,
-      costoPorMiembro: vig ? Math.round((totalCost / vig) * 10000) / 10000 : null,
+      costoPorMiembro: vig ? Math.round((appCost / vig) * 10000) / 10000 : null,
       cobertura: totalCost > 0 ? Math.round((trackedCost / totalCost) * 100) : null, // % del costo ya atribuido a una función y miembro
       presupuesto: { usd: budget, gastadoRegistrado: Math.round(gastadoRegistrado * 1000) / 1000 },
     },
