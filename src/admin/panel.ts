@@ -8,9 +8,9 @@ import { estimateCostUsd } from '../ai/costTracking';
 const DAY = 24 * 60 * 60 * 1000;
 const POSTED = ['postulado', 'seguimiento', 'entrevista', 'aceptado', 'rechazada', 'no_respondido'];
 
-// Precios (USD). El anual cuesta 259 hasta el mié 25-nov-2026 (11:59 p. m. Lima) y 296 desde el jue 26 hasta el vie 27.
+// Precios (USD). El anual cuesta 259 hasta el mié 25-nov-2026 (11:59 p. m. Lima) y 297 desde el jue 26 hasta el vie 27.
 // Desde el sáb 28 el anual cierra y solo queda el mensual; el cambio de precio y el cierre se hacen a mano en Skool.
-export const PRECIOS = { mensual: 37, anualPromo: 259, anual: 296, promoHasta: '2026-11-26' };
+export const PRECIOS = { mensual: 37, anualPromo: 259, anual: 297, promoHasta: '2026-11-26' };
 
 export interface PanelFilters {
   dias: number;
@@ -448,7 +448,7 @@ export function buildPanel(data: PanelData, f: PanelFilters, vista: string, most
     totalMiembros: data.miembros.length,
     definiciones: {
       salud: 'Puntaje de 0 a 100: 45 puntos por la proporción de vigentes activos esta semana, 35 por los que ya postulan, 20 por no tener errores en 24 h (se descuenta 2 por error, hasta 10). Con pocos miembros es solo una guía.',
-      ingreso: 'Estimado, no es cobro real. Miembros vigentes por su plan: mensual $37; anual $259 si se dio de alta hasta el 25-nov-2026 y $296 desde el 26-nov, dividido entre 12. El plan se deduce de la duración del acceso (300 días o más = anual), salvo que marques el precio anual (259 o 297) en Membresías. No cuenta cortesías (accesos gratis), cuentas de prueba ni la tuya.',
+      ingreso: 'Estimado, no es cobro real. Miembros vigentes por su plan: mensual $37; anual $259 si se dio de alta hasta el 25-nov-2026 y $297 desde el 26-nov, dividido entre 12. El plan se deduce de la duración del acceso (300 días o más = anual), salvo que marques el precio anual (259 o 297) en Membresías. No cuenta cortesías (accesos gratis), cuentas de prueba ni la tuya.',
     },
   };
 

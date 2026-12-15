@@ -126,11 +126,11 @@ describe('plan e ingreso estimado', () => {
     expect(con297.porPlan.anual.usd).toBeCloseTo(297 / 12, 2);
   });
 
-  it('el anual dado de alta desde el 26-nov cuesta 296', () => {
+  it('el anual dado de alta desde el 26-nov cuesta 297', () => {
     const { miembros } = fixture();
     const eva = { ...miembros.find((m) => m.email === 'eva@gmail.com')!, diasDesdeAlta: 5 };
     const r = ingresoEstimado([eva], now);
-    expect(r.porPlan.anual.usd).toBeCloseTo(296 / 12, 2);
+    expect(r.porPlan.anual.usd).toBeCloseTo(297 / 12, 2);
   });
 });
 
