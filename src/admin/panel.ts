@@ -158,6 +158,9 @@ export const SKOOL = { plan: 'Hobby', pct: 0.1, fijo: 0.3 };
 const LIMA = 5 * 60 * 60 * 1000;
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const dos = (n: number) => Math.round(n * 100) / 100;
+// Días que Skool retiene un cobro antes de pagarlo al banco. Estimado con un caso real: un cobro del 4-dic salía el 16-dic.
+// Si Skool cambia el plazo, se edita aquí.
+export const RETENCION_DIAS = 12;
 export const netoSkool = (bruto: number) => dos(bruto * (1 - SKOOL.pct) - SKOOL.fijo);
 
 // Meses calendario desde año 0, en hora de Lima. Suma meses sin saltarse febrero (31 ene + 1 = 28 feb).
@@ -198,8 +201,27 @@ export function detalleIngresos(miembros: Miembro[], accesos: { email: string; c
   });
 
   const equivalente = pagan.map((x) => (x.plan === 'mensual' ? x : { bruto: x.bruto / 12, neto: x.neto / 12 }));
+  // Pagos de Skool: el último cobro de cada miembro (el alta, o el vencimiento menos su periodo si ya renovó) se libera
+  // RETENCION_DIAS después. Lo que aún no se libera es el saldo retenido; agrupado por día es el calendario de pagos al banco.
+  const DIA_MS = 24 * 60 * 60 * 1000;
+  const liberaciones = new Map<string, { n: number; neto: number }>();
+  for (const x of pagan) {
+    const periodo = (x.plan === 'mensual' ? 30 : 365) * DIA_MS;
+    const ultimo = x.cobro === null ? x.alta : x.alta !== null && x.cobro - x.alta <= periodo + 7 * DIA_MS ? x.alta : x.cobro - periodo;
+    if (ultimo === null) continue;
+    const libera = ultimo + RETENCION_DIAS * DIA_MS;
+    if (libera <= now) continue;
+    const dia = dayKey(libera - LIMA);
+    const g = liberaciones.get(dia) ?? { n: 0, neto: 0 };
+    g.n++;
+    g.neto += x.neto;
+    liberaciones.set(dia, g);
+  }
+  const calendario = [...liberaciones.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([fecha, g]) => ({ fecha, n: g.n, neto: dos(g.neto) }));
+
   return {
     comision: SKOOL,
+    skool: { retencionDias: RETENCION_DIAS, retenido: dos(calendario.reduce((t, c) => t + c.neto, 0)), calendario },
     mensual: suma(equivalente),
     semana: { ...suma(semana), mensuales: semana.filter((x) => x.plan === 'mensual').length, anuales: semana.filter((x) => x.plan === 'anual').length },
     proximos,

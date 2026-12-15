@@ -209,6 +209,36 @@ describe('buildPanel', () => {
   });
 });
 
+describe('pagos de Skool', () => {
+  const DIA = 86_400_000;
+  const dia = (ms: number) => new Date(ms - 5 * 3600e3).toISOString().slice(0, 10);
+
+  it('lo cobrado hace menos de 12 días queda retenido y se libera por fecha', () => {
+    const { miembros } = fixture();
+    const ana = { ...miembros.find((m) => m.email === 'ana@gmail.com')!, venceEl: new Date(now + 20 * DIA).toISOString() }; // cobró hace 10 días
+    const luis = { ...miembros.find((m) => m.email === 'luis@gmail.com')!, venceEl: new Date(now + 30 * DIA).toISOString() }; // cobró hoy
+    const accesos = [
+      { email: 'ana@gmail.com', created_at: new Date(now - 10 * DIA).toISOString() },
+      { email: 'luis@gmail.com', created_at: new Date(now).toISOString() },
+    ];
+    const d = detalleIngresos([ana, luis], accesos, now) as any;
+    expect(d.skool.retencionDias).toBe(12);
+    expect(d.skool.retenido).toBe(66); // 2 × $33 netos
+    expect(d.skool.calendario).toEqual([
+      { fecha: dia(now + 2 * DIA), n: 1, neto: 33 },
+      { fecha: dia(now + 12 * DIA), n: 1, neto: 33 },
+    ]);
+  });
+
+  it('lo cobrado hace más de 12 días ya se pagó al banco y no cuenta como retenido', () => {
+    const { miembros } = fixture();
+    const ana = { ...miembros.find((m) => m.email === 'ana@gmail.com')!, venceEl: new Date(now + 10 * DIA).toISOString() };
+    const d = detalleIngresos([ana], [{ email: 'ana@gmail.com', created_at: new Date(now - 20 * DIA).toISOString() }], now) as any;
+    expect(d.skool.retenido).toBe(0);
+    expect(d.skool.calendario).toEqual([]);
+  });
+});
+
 describe('costo de IA del setter del CRM', () => {
   it('suma al costo total y al modelo, pero no al costo por miembro', () => {
     const data = fixture();
