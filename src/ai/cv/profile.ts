@@ -1,6 +1,9 @@
 import type { Autonomy, CandidateProfile, Experience, Gap } from './types';
 import { asArray, asRaw } from '../../utils/raw';
 
+// Tope recomendado de experiencias: con más, el CV pasa de 2 hojas. Si llega una más, la persona elige cuál sacar.
+export const MAX_EXPERIENCES = 8;
+
 const AUTONOMY_LEVELS: Autonomy[] = ['observo', 'ayudaba', 'supervisado', 'solo', 'ensena'];
 
 // Borradores guardados con la escala anterior: se convierten al nivel más cercano sin subirlo
@@ -70,15 +73,25 @@ export function sanitizeProfile(input: unknown): CandidateProfile {
   p.availability = clip(raw.availability, 250);
   p.passport = raw.passport === 'yes' || raw.passport === 'no' ? raw.passport : '';
   p.closed = list(raw.closed, 20, 30);
-  p.experiences = asArray(raw.experiences).slice(0, 8).map((e, i) => cleanExperience(e, `e${i + 1}`));
+  p.experiences = asArray(raw.experiences).slice(0, MAX_EXPERIENCES).map((e, i) => cleanExperience(e, `e${i + 1}`));
   return p;
 }
 
 // Aplica lo que el modelo extrajo del último mensaje sobre el perfil acumulado.
 // Los textos nuevos reemplazan solo si no vienen vacíos; las listas se suman sin repetir.
 export function mergeProfile(base: CandidateProfile, rawUpdates: unknown): CandidateProfile {
+  return mergeProfileDetailed(base, rawUpdates).profile;
+}
+
+// Igual que mergeProfile, pero también dice qué experiencias nuevas no entraron por el tope,
+// para que el asistente se lo diga a la persona en vez de decir "agregado".
+// rawUpdates.remove_experience_ids saca primero las experiencias que la persona eligió quitar.
+export function mergeProfileDetailed(base: CandidateProfile, rawUpdates: unknown): { profile: CandidateProfile; overflow: string[] } {
+  const overflow: string[] = [];
+  const removeIds = new Set(asArray(asRaw(rawUpdates).remove_experience_ids).filter((x): x is string => typeof x === 'string'));
   const up = sanitizeProfile(rawUpdates);
   const out: CandidateProfile = JSON.parse(JSON.stringify(base));
+  if (removeIds.size) out.experiences = out.experiences.filter((e) => !removeIds.has(e.id));
   const scalars = ['fullName', 'city', 'phone', 'email', 'teams', 'targetRole', 'industry', 'englishLevel'] as const;
   for (const k of scalars) if (up[k]) out[k] = up[k];
   if (up.route) out.route = up.route;
@@ -91,7 +104,7 @@ export function mergeProfile(base: CandidateProfile, rawUpdates: unknown): Candi
   if (up.passport) out.passport = up.passport;
   out.closed = union(out.closed, up.closed, 20);
 
-  const rawExps = asArray(asRaw(rawUpdates).experiences).slice(0, 8);
+  const rawExps = asArray(asRaw(rawUpdates).experiences).slice(0, MAX_EXPERIENCES + 4);
   rawExps.forEach((rawExp) => {
     const wantedId = clip(asRaw(rawExp).id, 6);
     const existing = out.experiences.find((e) => e.id === wantedId);
@@ -109,11 +122,12 @@ export function mergeProfile(base: CandidateProfile, rawUpdates: unknown): Candi
       existing.tasks = union(existing.tasks, incoming.tasks);
       existing.tools = union(existing.tools, incoming.tools);
       existing.results = union(existing.results, incoming.results);
-    } else if (out.experiences.length < 8 && (incoming.title || incoming.tasks.length)) {
-      out.experiences.push(incoming);
+    } else if (incoming.title || incoming.tasks.length) {
+      if (out.experiences.length < MAX_EXPERIENCES) out.experiences.push(incoming);
+      else overflow.push([incoming.title, incoming.company].filter(Boolean).join(' en '));
     }
   });
-  return out;
+  return { profile: out, overflow };
 }
 
 // Lo que falta, decidido por código y no por el modelo. "critical" bloquea generar el CV;

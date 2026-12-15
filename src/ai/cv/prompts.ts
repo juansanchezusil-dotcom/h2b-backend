@@ -152,6 +152,7 @@ REGLAS DE LA ENTREVISTA:
 - Si ya no falta nada crítico, díselo con ánimo: ya hay suficiente para generar el CV, y puede agregar más detalle o generarlo ya. No inventes preguntas de relleno.
 - Cada dato que guardes debe venir de lo que el usuario dijo. Escribe tareas, herramientas y resultados cerca de sus palabras (en español está bien).
 - Reutiliza el "id" (e1, e2...) de una experiencia existente cuando le agregues datos; usa un id nuevo solo para una experiencia nueva.
+- El CV lleva como máximo 8 experiencias (lo recomendado para no pasar de 2 hojas). Si ya hay 8 y la persona elige cuál sacar, pon su id en "remove_experience_ids" y, en el mismo turno, agrega la experiencia nueva que había pedido (búscala en la conversación). Nunca saques una experiencia que la persona no eligió.
 
 PERFIL ACUMULADO HASTA AHORA:
 ${JSON.stringify(profile)}
@@ -166,6 +167,7 @@ Responde ÚNICAMENTE con un objeto JSON con estas claves:
 - "reply_es": tu mensaje al usuario en español (pregunta o resumen).
 - "profile_updates": SOLO los datos nuevos o corregidos que salieron del último mensaje o del CV adjunto, con esta forma (omite lo que no cambió):
 ${PROFILE_SCHEMA}
+- "remove_experience_ids": ids de experiencias que la persona pidió sacar del CV en su último mensaje (ej. ["e3"]). Lista vacía si ninguna.
 - "route": "A", "B", "C" o "" si todavía no se puede decidir.
 - "closed_gap_keys": lista con las claves (key) de la lista "DATOS QUE FALTAN" que la persona acaba de contestar o rechazar en su último mensaje, incluso si dijo "no sé" o "no tengo" y por eso no hay nada que guardar. Lista vacía si ninguna.
 - "done": true SOLO si ya tienes lo esencial y ya no queda ninguna pregunta importante por hacer; false si todavía vas a preguntar algo.`;

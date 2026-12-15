@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { aiUserId, guardAiRequest, CV_TURN_DAILY_LIMIT } from '../../../../src/ai/guard';
 import { aiClient, generateTextWithFallback, isTransientGeminiError } from '../../../../src/ai/callGemini';
 import { buildInterviewPrompt, type InterviewTurn } from '../../../../src/ai/cv/prompts';
-import { computeGaps, mergeProfile, sanitizeProfile } from '../../../../src/ai/cv/profile';
+import { computeGaps, MAX_EXPERIENCES, mergeProfileDetailed, sanitizeProfile } from '../../../../src/ai/cv/profile';
 import { asArray, asRaw, type Raw } from '../../../../src/utils/raw';
 import { errMsg } from '../../../../src/utils/errors';
 
@@ -102,14 +102,27 @@ export async function POST(request: Request) {
     // El tiempo de la experiencia se pregunta una vez. Si tras varias respuestas la persona no lo recuerda, deja de bloquear el CV
     // (sale sin fechas en esa experiencia) aunque el modelo olvide marcarlo como cerrado.
     const staleTime = userTurns >= EXPERIENCE_TIME_GIVE_UP_TURNS ? ['experience_time'] : [];
-    const merged = mergeProfile(profile, { ...updates, route: parsed.route || updates.route, closed: [...asArray(updates.closed), ...closedNow, ...staleTime] });
+    const { profile: merged, overflow } = mergeProfileDetailed(profile, {
+      ...updates,
+      remove_experience_ids: parsed.remove_experience_ids,
+      route: parsed.route || updates.route,
+      closed: [...asArray(updates.closed), ...closedNow, ...staleTime],
+    });
     const gaps = computeGaps(merged);
     // El botón de generar el CV solo se activa cuando el asistente ya cerró la entrevista: sin datos críticos faltantes,
     // al menos una respuesta de la persona, y (el asistente dice que terminó, no quedan preguntas importantes o ya van 8 respuestas)
     const noCritical = !gaps.some((g) => g.level === 'critical');
     const noImportant = !gaps.some((g) => g.level === 'important');
     const ready = noCritical && userTurns >= 1 && (parsed.done === true || noImportant || userTurns >= 8);
-    const reply = typeof parsed.reply_es === 'string' ? parsed.reply_es.trim().slice(0, 1200) : '';
+    let reply = typeof parsed.reply_es === 'string' ? parsed.reply_es.trim().slice(0, 1200) : '';
+    // Una experiencia nueva no entró por el tope: lo dice el código (el modelo creería que sí la guardó)
+    if (overflow.length) {
+      const list = merged.experiences.map((e, i) => `${i + 1}. ${[e.title, e.company].filter(Boolean).join(' en ')}${e.dates ? ` (${e.dates})` : ''}`).join('\n');
+      reply =
+        `Aún no agregué ${overflow.map((o) => `"${o}"`).join(' y ')}: tu CV ya tiene ${MAX_EXPERIENCES} experiencias, ` +
+        `que es lo recomendado para que no pase de 2 hojas. Estas son las que tengo:\n${list}\n\n` +
+        `¿Cuál quieres sacar para poner la nueva? Si prefieres dejarlas como están, dime "dejarlas".`;
+    }
 
     return NextResponse.json(
       {

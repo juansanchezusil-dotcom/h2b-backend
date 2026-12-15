@@ -1,7 +1,7 @@
 // Lo que protege a los CV de datos inventados: si algo de esto se rompe, un CV podría exagerar a la persona.
 import { describe, expect, it } from 'vitest';
 import { buildVerifiedCv, cvToText } from '../src/ai/cv/build';
-import { computeGaps, emptyProfile, mergeProfile } from '../src/ai/cv/profile';
+import { computeGaps, emptyProfile, mergeProfile, mergeProfileDetailed } from '../src/ai/cv/profile';
 import type { CandidateProfile } from '../src/ai/cv/types';
 
 function profile(over: Partial<CandidateProfile> = {}): CandidateProfile {
@@ -184,5 +184,26 @@ describe('mergeProfile', () => {
     const merged = mergeProfile(profile(), { experiences: [{ id: 'e1', tools: ['Nivel'] }] });
     expect(merged.experiences).toHaveLength(1);
     expect(merged.experiences[0].tools).toContain('Nivel');
+  });
+
+  const eight = () =>
+    mergeProfile(emptyProfile(), {
+      experiences: Array.from({ length: 8 }, (_, i) => ({ id: `e${i + 1}`, title: `Cook ${i + 1}`, tasks: ['prep'] })),
+    });
+
+  it('con 8 experiencias no agrega una novena y avisa cuál quedó fuera', () => {
+    const { profile: p, overflow } = mergeProfileDetailed(eight(), { experiences: [{ id: 'e9', title: 'Jefe de fríos', company: 'Hilton', tasks: ['eventos'] }] });
+    expect(p.experiences).toHaveLength(8);
+    expect(overflow).toEqual(['Jefe de fríos en Hilton']);
+  });
+
+  it('saca la experiencia elegida y entra la nueva en el mismo turno', () => {
+    const { profile: p, overflow } = mergeProfileDetailed(eight(), {
+      remove_experience_ids: ['e3'],
+      experiences: [{ id: 'e9', title: 'Jefe de fríos', company: 'Hilton', tasks: ['eventos'] }],
+    });
+    expect(overflow).toEqual([]);
+    expect(p.experiences.map((e) => e.title)).not.toContain('Cook 3');
+    expect(p.experiences.map((e) => e.company)).toContain('Hilton');
   });
 });
