@@ -34,6 +34,7 @@ export interface RadarInput {
     nota_admin?: string | null;
     canal_contacto?: string | null;
     insignia_el?: string | null;
+    precio_anual?: number | string | null;
   }[];
   // por correo en minúsculas
   users: Map<string, { id: string; last_sign_in_at: string | null }>;
@@ -59,6 +60,7 @@ export interface Miembro {
   diasReto: number | null; // días desde que empezó su Reto; null si aún no empieza
   venceEl: string | null; // fecha exacta de vencimiento (identifica 'el mismo aviso' en los correos)
   origen: string | null;
+  precioAnual: number | null; // lo que pagó por el plan anual (259 o 297), si el administrador lo marcó
   sinArrancar: boolean;
   estancado: boolean;
   porVencer: boolean;
@@ -228,6 +230,7 @@ export function computeRadar(input: RadarInput): { resumen: Resumen; miembros: M
       diasReto,
       venceEl: a.vence_el,
       origen: a.origen,
+      precioAnual: a.precio_anual != null ? Number(a.precio_anual) : null,
       sinArrancar,
       estancado,
       porVencer,

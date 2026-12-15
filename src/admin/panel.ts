@@ -89,6 +89,7 @@ const who = (m: Miembro, mostrar: boolean) => ({
 const dayKey = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 export function planOf(m: Miembro): 'mensual' | 'anual' | 'sin_dato' {
+  if (m.precioAnual != null) return 'anual'; // lo marcó el administrador: manda sobre la duración del acceso
   if (m.diasParaVencer === null || m.diasDesdeAlta === null) return 'sin_dato';
   return m.diasDesdeAlta + m.diasParaVencer >= 300 ? 'anual' : 'mensual';
 }
@@ -142,7 +143,7 @@ export function ingresoEstimado(miembros: Miembro[], now: number, excluirCorreos
     } else {
       // Día de alta en hora de Lima (UTC-5), porque el corte de precio es a las 11:59 p. m. allá.
       const altaDia = dayKey(now - (m.diasDesdeAlta ?? 0) * DAY - 5 * 60 * 60 * 1000);
-      const precio = altaDia < PRECIOS.promoHasta ? PRECIOS.anualPromo : PRECIOS.anual;
+      const precio = m.precioAnual ?? (altaDia < PRECIOS.promoHasta ? PRECIOS.anualPromo : PRECIOS.anual);
       por.anual.n++;
       por.anual.usd += precio / 12;
     }
@@ -178,7 +179,7 @@ export function detalleIngresos(miembros: Miembro[], accesos: { email: string; c
     if (m.origen === 'cortesia' || m.origen === 'prueba' || excluirCorreos.has(email)) return [];
     const alta = altas.get(email) ?? null;
     // El anual conserva el precio del día en que entró.
-    const bruto = plan === 'mensual' ? PRECIOS.mensual : alta !== null && dayKey(alta - LIMA) < PRECIOS.promoHasta ? PRECIOS.anualPromo : PRECIOS.anual;
+    const bruto = plan === 'mensual' ? PRECIOS.mensual : m.precioAnual != null ? m.precioAnual : alta !== null && dayKey(alta - LIMA) < PRECIOS.promoHasta ? PRECIOS.anualPromo : PRECIOS.anual;
     return [{ ...who(m, mostrar), plan, alta, bruto, neto: netoSkool(bruto), cobro: m.venceEl ? new Date(m.venceEl).getTime() : null }];
   });
 
@@ -447,7 +448,7 @@ export function buildPanel(data: PanelData, f: PanelFilters, vista: string, most
     totalMiembros: data.miembros.length,
     definiciones: {
       salud: 'Puntaje de 0 a 100: 45 puntos por la proporción de vigentes activos esta semana, 35 por los que ya postulan, 20 por no tener errores en 24 h (se descuenta 2 por error, hasta 10). Con pocos miembros es solo una guía.',
-      ingreso: 'Estimado, no es cobro real. Miembros vigentes por su plan: mensual $37; anual $259 si se dio de alta hasta el 25-nov-2026 y $296 desde el 26-nov, dividido entre 12. El plan se deduce de la duración del acceso (300 días o más = anual). No cuenta cortesías (accesos gratis), cuentas de prueba ni la tuya.',
+      ingreso: 'Estimado, no es cobro real. Miembros vigentes por su plan: mensual $37; anual $259 si se dio de alta hasta el 25-nov-2026 y $296 desde el 26-nov, dividido entre 12. El plan se deduce de la duración del acceso (300 días o más = anual), salvo que marques el precio anual (259 o 297) en Membresías. No cuenta cortesías (accesos gratis), cuentas de prueba ni la tuya.',
     },
   };
 

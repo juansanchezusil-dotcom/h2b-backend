@@ -5,6 +5,7 @@ import { defaultAccessDays } from '../../../../src/admin/accessDays';
 import { consultarEntrega, sendBienvenida } from '../../../../src/email/bienvenida';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const PRECIOS_ANUALES = [259, 297];
 const normalize = (email: unknown) => String(email || '').trim().toLowerCase();
 
 // "cortesia" = acceso gratis, no cuenta como ingreso. Si la petición no lo indica, se conserva el origen que ya tenía.
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
   const supabase = adminClient();
   const { data, error } = await supabase
     .from('accesos')
-    .select('email, activo, vence_el, origen, created_at, bienvenida_id, bienvenida_estado, bienvenida_at')
+    .select('email, activo, vence_el, origen, created_at, bienvenida_id, bienvenida_estado, bienvenida_at, precio_anual')
     .order('created_at', { ascending: false, nullsFirst: false });
   if (error) {
     console.error('Error listando accesos:', error);
@@ -151,6 +152,17 @@ export async function PATCH(request: Request) {
 
   const body = await request.json().catch(() => ({}));
   const email = normalize(body.email);
+  // Precio anual pagado: 259, 297 o null (que el panel lo deduzca). No toca las fechas ni el origen.
+  if (email && 'precioAnual' in body) {
+    const precio = body.precioAnual === null ? null : Number(body.precioAnual);
+    if (precio !== null && !PRECIOS_ANUALES.includes(precio)) return NextResponse.json({ error: 'Precio inválido' }, { status: 400 });
+    const { error: precioError } = await adminClient().from('accesos').update({ precio_anual: precio }).eq('email', email);
+    if (precioError) {
+      console.error('Error guardando el precio anual:', precioError);
+      return NextResponse.json({ error: 'No se pudo guardar.' }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true });
+  }
   if (!email || typeof body.cortesia !== 'boolean') return NextResponse.json({ error: 'Datos inválidos' }, { status: 400 });
 
   const { error } = await adminClient()

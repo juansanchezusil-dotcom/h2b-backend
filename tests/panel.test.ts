@@ -115,6 +115,17 @@ describe('plan e ingreso estimado', () => {
     expect(r.porPlan.mensual.n).toBe(2);
   });
 
+  it('si el administrador marca el precio anual, manda sobre la duración del acceso', () => {
+    const { miembros } = fixture();
+    const ana = { ...miembros.find((m) => m.email === 'ana@gmail.com')!, precioAnual: 259 }; // acceso corto, pero pagó el anual
+    expect(planOf(ana)).toBe('anual');
+    const r = ingresoEstimado([ana], now);
+    expect(r.porPlan.mensual.n).toBe(0);
+    expect(r.porPlan.anual.usd).toBeCloseTo(259 / 12, 2);
+    const con297 = ingresoEstimado([{ ...ana, precioAnual: 297 }], now);
+    expect(con297.porPlan.anual.usd).toBeCloseTo(297 / 12, 2);
+  });
+
   it('el anual dado de alta desde el 26-nov cuesta 296', () => {
     const { miembros } = fixture();
     const eva = { ...miembros.find((m) => m.email === 'eva@gmail.com')!, diasDesdeAlta: 5 };
