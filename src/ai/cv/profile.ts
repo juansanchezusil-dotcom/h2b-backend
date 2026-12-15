@@ -32,7 +32,7 @@ export function emptyProfile(): CandidateProfile {
   return {
     fullName: '', city: '', phone: '', email: '', teams: '', targetRole: '', industry: '', englishLevel: '',
     route: '', experiences: [], education: [], certifications: [], languages: [], skills: [], notDone: [],
-    availability: '', passport: '', closed: [],
+    availability: '', passport: '', closed: [], preferences: [],
   };
 }
 
@@ -73,6 +73,7 @@ export function sanitizeProfile(input: unknown): CandidateProfile {
   p.availability = clip(raw.availability, 250);
   p.passport = raw.passport === 'yes' || raw.passport === 'no' ? raw.passport : '';
   p.closed = list(raw.closed, 20, 30);
+  p.preferences = list(raw.preferences, 10, 250);
   p.experiences = asArray(raw.experiences).slice(0, MAX_EXPERIENCES).map((e, i) => cleanExperience(e, `e${i + 1}`));
   return p;
 }
@@ -95,6 +96,12 @@ export function mergeProfileDetailed(base: CandidateProfile, rawUpdates: unknown
   const scalars = ['fullName', 'city', 'phone', 'email', 'teams', 'targetRole', 'industry', 'englishLevel'] as const;
   for (const k of scalars) if (up[k]) out[k] = up[k];
   if (up.route) out.route = up.route;
+  // replace_lists: la persona pidió corregir o quitar algo de esa lista, y profile_updates trae la lista completa nueva
+  const replace = new Set(asArray(asRaw(rawUpdates).replace_lists).filter((x): x is string => typeof x === 'string'));
+  const raw = asRaw(rawUpdates);
+  const replaceable = ['education', 'certifications', 'skills', 'preferences'] as const;
+  for (const k of replaceable) if (replace.has(k) && Array.isArray(raw[k])) out[k] = [];
+  out.preferences = union(out.preferences, up.preferences, 10);
   out.education = union(out.education, up.education);
   out.certifications = union(out.certifications, up.certifications);
   out.languages = union(out.languages, up.languages);

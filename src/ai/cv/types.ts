@@ -42,6 +42,9 @@ export interface CandidateProfile {
   passport: '' | 'yes' | 'no';
   // Datos opcionales que la persona ya contestó o rechazó ("no sé", "no tengo"): no se le vuelven a preguntar.
   closed: string[];
+  // Pedidos de redacción de la persona en sus palabras ("en el perfil nombra los hoteles", "sin nombre de la universidad").
+  // El generador los sigue mientras no obliguen a inventar datos.
+  preferences: string[];
 }
 
 export type GapLevel = 'critical' | 'important';

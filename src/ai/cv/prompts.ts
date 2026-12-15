@@ -88,7 +88,8 @@ const PROFILE_SCHEMA = `{
   "route": "A" | "B" | "C" | "",
   "experiences": [{ "id": "e1", "kind": "formal" | "informal", "autonomy": "observo" | "ayudaba" | "supervisado" | "solo" | "ensena" | "", "supervision": string, "title": string, "company": string, "location": string, "dates": string, "duration": string, "tasks": [string], "tools": [string], "results": [string] }],
   "education": [string], "certifications": [string], "languages": [string], "skills": [string], "notDone": [string],
-  "availability": string, "passport": "yes" | "no" | ""
+  "availability": string, "passport": "yes" | "no" | "",
+  "preferences": [string]
 }`;
 
 const clipText = (s: string, n: number) => (s || '').slice(0, n);
@@ -152,6 +153,7 @@ REGLAS DE LA ENTREVISTA:
 - Si ya no falta nada crítico, díselo con ánimo: ya hay suficiente para generar el CV, y puede agregar más detalle o generarlo ya. No inventes preguntas de relleno.
 - Cada dato que guardes debe venir de lo que el usuario dijo. Escribe tareas, herramientas y resultados cerca de sus palabras (en español está bien).
 - Reutiliza el "id" (e1, e2...) de una experiencia existente cuando le agregues datos; usa un id nuevo solo para una experiencia nueva.
+- PEDIDOS DE REDACCIÓN: si la persona pide cómo quiere que se escriba algo del CV (qué nombrar en el perfil, en qué orden, qué no mostrar, por ejemplo "no pongas el nombre de la universidad"), guárdalo en "preferences" con sus palabras, uno por pedido. Si además cambia un dato guardado (ej. quitar el nombre de un instituto en educación), manda la lista COMPLETA corregida (education, certifications o skills) y pon esa clave en "replace_lists". Confirma en reply_es que se aplicará al generar el CV. Si un pedido obliga a inventar algo, dile con amabilidad que eso no se puede.
 - El CV lleva como máximo 8 experiencias (lo recomendado para no pasar de 2 hojas). Si ya hay 8 y la persona elige cuál sacar, pon su id en "remove_experience_ids" y, en el mismo turno, agrega la experiencia nueva que había pedido (búscala en la conversación). Nunca saques una experiencia que la persona no eligió.
 
 PERFIL ACUMULADO HASTA AHORA:
@@ -167,6 +169,7 @@ Responde ÚNICAMENTE con un objeto JSON con estas claves:
 - "reply_es": tu mensaje al usuario en español (pregunta o resumen).
 - "profile_updates": SOLO los datos nuevos o corregidos que salieron del último mensaje o del CV adjunto, con esta forma (omite lo que no cambió):
 ${PROFILE_SCHEMA}
+- "replace_lists": claves ("education", "certifications", "skills", "preferences") cuya lista en profile_updates REEMPLAZA a la guardada, porque la persona pidió corregir o quitar algo de ella. Lista vacía si ninguna.
 - "remove_experience_ids": ids de experiencias que la persona pidió sacar del CV en su último mensaje (ej. ["e3"]). Lista vacía si ninguna.
 - "route": "A", "B", "C" o "" si todavía no se puede decidir.
 - "closed_gap_keys": lista con las claves (key) de la lista "DATOS QUE FALTAN" que la persona acaba de contestar o rechazar en su último mensaje, incluso si dijo "no sé" o "no tengo" y por eso no hay nada que guardar. Lista vacía si ninguna.
@@ -230,6 +233,7 @@ ${keywordsForCv(profile.targetRole, profile.industry)}NO sabe hacer o solo obser
 
 EXPERIENCIAS (cada dato tiene una referencia entre corchetes):
 ${experiences}
+${profile.preferences.length ? `PEDIDOS DE REDACCIÓN DE LA PERSONA (síguelos al pie de la letra en el summary, el orden y lo que se muestra, salvo que obliguen a inventar algo; nunca agregan datos nuevos):\n${profile.preferences.map((p) => `- ${p}`).join('\n')}\n` : ''}
 ${jobBlock(job, 'Úsala solo para decidir qué resaltar primero y qué palabras clave usar, NUNCA para inventar experiencia que calce con la oferta.')}
 REGLAS DE REDACCIÓN:
 - Los verbos reflejan el "nivel" de cada experiencia: "ayudaba" -> Assisted with / Supported; "supervisado" -> Performed / Completed (sin "independently"); "solo" -> Handled / Performed independently; "ensena" -> Led / Trained solo si "supervisión" lo respalda. Con nivel "observo" no es experiencia. Sin nivel, usa el verbo más modesto. Nunca uses Managed, Led, Supervised ni "responsible for" sin que el nivel y la supervisión lo respalden: el sistema descarta esas frases.

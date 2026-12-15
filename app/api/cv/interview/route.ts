@@ -105,6 +105,7 @@ export async function POST(request: Request) {
     const { profile: merged, overflow } = mergeProfileDetailed(profile, {
       ...updates,
       remove_experience_ids: parsed.remove_experience_ids,
+      replace_lists: parsed.replace_lists,
       route: parsed.route || updates.route,
       closed: [...asArray(updates.closed), ...closedNow, ...staleTime],
     });

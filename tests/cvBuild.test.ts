@@ -206,4 +206,18 @@ describe('mergeProfile', () => {
     expect(p.experiences.map((e) => e.title)).not.toContain('Cook 3');
     expect(p.experiences.map((e) => e.company)).toContain('Hilton');
   });
+
+  it('guarda pedidos de redacción y reemplaza educación cuando se pide corregirla', () => {
+    const base = mergeProfile(emptyProfile(), { education: ['Gastronomía en Instituto X'], skills: ['HACCP'] });
+    const p = mergeProfile(base, {
+      preferences: ['En el perfil nombra los hoteles, primero Astrid & Gastón'],
+      education: ['Gastronomía'],
+      replace_lists: ['education'],
+    });
+    expect(p.education).toEqual(['Gastronomía']);
+    expect(p.skills).toEqual(['HACCP']);
+    expect(p.preferences).toHaveLength(1);
+    // sin replace_lists se suma, no se reemplaza
+    expect(mergeProfile(base, { education: ['Hotel Management'] }).education).toHaveLength(2);
+  });
 });
